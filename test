@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>移动端量表 · 结果页生成</title>
+  <style>
+    :root{--bg:#0b0c10;--card:#111317;--muted:#889096;--text:#e6e6e6;--accent:#6ee7b7;--accent2:#60a5fa}
+    *{box-sizing:border-box}
+    body{margin:0;font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", Ubuntu, Arial, "Apple Color Emoji", "Segoe UI Emoji"; background:radial-gradient(1200px 800px at 70% -10%, #1b1f2a 0, #0b0c10 60%), var(--bg); color:var(--text)}
+    .wrap{max-width:780px;margin:0 auto;padding:20px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02)); border:1px solid rgba(255,255,255,.06); box-shadow:0 10px 30px rgba(0,0,0,.35); border-radius:18px; padding:18px}
+    h1{font-size:22px;margin:8px 0 14px}
+    h2{font-size:18px;margin:8px 0 12px;color:#cbd5e1}
+    p{line-height:1.6;color:#d1d5db}
+    .muted{color:#9aa3af}
+    .q{margin:14px 0;padding:14px;border:1px dashed rgba(255,255,255,.08);border-radius:14px}
+    .q h3{font-size:15px;margin:0 0 10px}
+    .scale{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .scale label{display:flex;align-items:center;gap:8px;background:#0e1116;border:1px solid rgba(255,255,255,.08);padding:8px 10px;border-radius:12px;cursor:pointer}
+    .scale input{accent-color:var(--accent)}
+    .btn{display:inline-block;background:linear-gradient(135deg, var(--accent), var(--accent2)); color:#0b0c10; font-weight:700; padding:12px 18px;border-radius:14px;border:none;cursor:pointer}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:#0e1116;border:1px solid rgba(255,255,255,.08);color:#cbd5e1}
+    .footer{margin-top:20px;font-size:12px}
+    .result{font-size:48px;font-weight:800;letter-spacing:1px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+    .tag{font-weight:700}
+    .share{word-break:break-all;background:#0e1116;border:1px solid rgba(255,255,255,.08);padding:10px;border-radius:12px}
+    .divider{height:1px;background:linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent);margin:12px 0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" id="view-intro">
+      <h1>📱 移动端量表 · 结果链接生成器</h1>
+      <p class="muted">说明：本模板完全前端运行（纯 HTML + JS），适合手机端。答题后自动计算分数与“类型”，并生成<strong>可分享的结果链接</strong>（含 URL 参数）。</p>
+      <div class="divider"></div>
+      <div class="row">
+        <span class="pill">5 级量表（1~5）</span>
+        <span class="pill">自动评分</span>
+        <span class="pill">结果类型映射</span>
+        <span class="pill">一键复制结果链接</span>
+      </div>
+      <div class="divider"></div>
+      <button class="btn" onclick="start()">开始答题</button>
+      <div class="footer muted">提示：若使用你自己的题目/维度，只需修改 <code>QUESTIONS</code> 与 <code>BUCKET_RULES</code> 配置。</div>
+    </div>
+
+    <div class="card" id="view-form" style="display:none">
+      <h2>量表（共 <span id="q-total"></span> 题）</h2>
+      <form id="form"></form>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
+        <button class="btn" id="submitBtn" type="button" onclick="submitForm()">提交并生成结果</button>
+        <span class="muted" id="progress"></span>
+      </div>
+    </div>
+
+    <div class="card" id="view-result" style="display:none">
+      <h2>你的结果</h2>
+      <div style="display:flex;align-items:baseline;gap:10px"><div class="result" id="score">0</div><div>分（满分 <span id="maxScore"></span>）</div></div>
+      <p>结果类型：<span class="tag" id="bucket">—</span></p>
+      <p id="advice">—</p>
+      <div class="divider"></div>
+      <h3>分享你的结果</h3>
+      <p class="muted">任何人打开此链接都会看到与你相同的结果。</p>
+      <div class="share" id="share"></div>
+      <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn" onclick="copyShare()">复制链接</button>
+        <button class="btn" onclick="restart()">重新开始</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ======= ① 配置（按需修改） =======
+const QUESTIONS = [
+  { id: 'q1', text: '我最近白天总感到疲惫、注意力难以集中。'},
+  { id: 'q2', text: '我每天都有固定的作息与简单运动。'},
+  { id: 'q3', text: '我使用过帮助恢复精力的工具（如热敷/眼贴/冥想）。'},
+  { id: 'q4', text: '我容易情绪波动，工作学习中坐不住。'},
+  { id: 'q5', text: '我能在压力下迅速恢复状态。'},
+  { id: 'q6', text: '我愿意尝试新的方法来提升专注。'},
+  { id: 'q7', text: '我近一周的睡眠质量令人满意。'},
+  { id: 'q8', text: '我觉得眼睛酸胀或干涩影响效率。'},
+  { id: 'q9', text: '我对“打断—恢复—再专注”的节律有意识地练习。'},
+  { id: 'q10', text: '我愿意为更好的状态付出一些时间/金钱。'}
+];
+
+// 结果分层与文案（示例：总分 10~50）
+const BUCKET_RULES = [
+  { name: 'A · 高恢复力', range: [40, 50], advice: '你的恢复力较好，建议升级为「节律化巩固」：保持固定作息，加入每周两次的深度放松练习，巩固优势。' },
+  { name: 'B · 中等恢复力', range: [28, 39], advice: '你的恢复力中等，建议采用「日常微干预」：午间 15 分钟眼部放松 + 晚间温热放松，连续 14 天观察变化。' },
+  { name: 'C · 低恢复力', range: [10, 27], advice: '建议从「基础修复」开始：规律作息 + 每日一次眼部放松/热敷 + 每周一次 30 分钟深度放松训练。' }
+];
+
+// 评分方式：1~5 计分（部分反向计分可在此配置）
+const REVERSE_KEYS = new Set([/* 例如 'q2','q5' 设为反向题 */]);
+
+// ======= ② 渲染题目 =======
+function start(){
+  document.getElementById('view-intro').style.display='none';
+  document.getElementById('view-form').style.display='block';
+  const form = document.getElementById('form');
+  form.innerHTML = '';
+  document.getElementById('q-total').textContent = QUESTIONS.length;
+  QUESTIONS.forEach((q, idx)=>{
+    const div = document.createElement('div');
+    div.className = 'q';
+    div.innerHTML = `<h3>${idx+1}. ${q.text}</h3>`;
+    const scale = document.createElement('div');
+    scale.className = 'scale';
+    for(let i=1;i<=5;i++){
+      const id = `${q.id}_${i}`;
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="radio" name="${q.id}" value="${i}" id="${id}"><span>${i}</span>`;
+      scale.appendChild(label);
+    }
+    div.appendChild(scale);
+    form.appendChild(div);
+  });
+  updateProgress();
+  form.addEventListener('change', updateProgress);
+
+  // URL 带有结果参数时，直接展示结果
+  const params = new URLSearchParams(location.search);
+  if(params.get('score')){
+    const score = Number(params.get('score'))||0;
+    showResult(score);
+  }
+}
+
+function updateProgress(){
+  const filled = [...document.querySelectorAll('input[type="radio"]:checked')].length;
+  document.getElementById('progress').textContent = `已填 ${filled}/${QUESTIONS.length}`;
+  document.getElementById('submitBtn').disabled = filled < QUESTIONS.length;
+}
+
+// ======= ③ 计算分数 & 类型 =======
+function calcScore(){
+  let sum = 0;
+  for(const q of QUESTIONS){
+    const v = Number((document.querySelector(`input[name="${q.id}"]:checked`)||{}).value||0);
+    if(!v) return null; // 未完成
+    const val = REVERSE_KEYS.has(q.id) ? (6 - v) : v;
+    sum += val;
+  }
+  return sum;
+}
+
+function pickBucket(score){
+  for(const b of BUCKET_RULES){
+    if(score >= b.range[0] && score <= b.range[1]) return b;
+  }
+  // 越界兜底
+  return BUCKET_RULES[BUCKET_RULES.length-1];
+}
+
+function submitForm(){
+  const score = calcScore();
+  if(score==null){
+    alert('还有题目未完成');
+    return;
+  }
+  showResult(score);
+}
+
+function showResult(score){
+  const max = QUESTIONS.length * 5;
+  const bucket = pickBucket(score);
+  document.getElementById('view-form').style.display='none';
+  document.getElementById('view-intro').style.display='none';
+  document.getElementById('view-result').style.display='block';
+  document.getElementById('score').textContent = score;
+  document.getElementById('maxScore').textContent = max;
+  document.getElementById('bucket').textContent = bucket.name;
+  document.getElementById('advice').textContent = bucket.advice;
+
+  const url = new URL(location.href.split('?')[0]);
+  url.searchParams.set('score', String(score));
+  url.searchParams.set('bucket', encodeURIComponent(bucket.name));
+  document.getElementById('share').textContent = url.toString();
+}
+
+function copyShare(){
+  const txt = document.getElementById('share').textContent;
+  navigator.clipboard.writeText(txt).then(()=>{
+    alert('已复制结果链接');
+  });
+}
+
+function restart(){
+  location.href = location.pathname; // 清空参数
+}
+
+// 页面直达结果（带参数）时自动进入
+window.addEventListener('DOMContentLoaded', ()=>{
+  const params = new URLSearchParams(location.search);
+  if(params.get('score')){
+    document.getElementById('view-intro').style.display='none';
+    document.getElementById('view-result').style.display='block';
+    showResult(Number(params.get('score'))||0);
+  }
+});
+</script>  
+</body>
+</html>
